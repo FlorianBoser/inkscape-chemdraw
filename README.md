@@ -54,7 +54,7 @@ and scale in the figure are preserved.
 
 | Component             | Version                 | Status                   |
 |-----------------------|-------------------------|--------------------------|
-| ChemDraw Professional | 25.0.2.14 on Windows 11 | verified                 |
+| ChemDraw Professional | 25.0.2.14 on Windows 11 | verified incl. edit-on-save |
 | Inkscape              | 1.4.4 (Windows)         | verified manually        |
 | Inkscape              | 1.4.2 (Linux, headless) | verified, automated tests|
 
@@ -122,6 +122,5 @@ GPL-2.0-or-later — see [LICENSE](LICENSE).
 ## AI Assistance
 
 This extension was developed with Anthropic's Claude (Fable) as a coding agent,
-directed and reviewed by the author. The ChemDraw clipboard and file formats were
-reverse-engineered from real application output; behavior is validated by the test
+directed and reviewed by the author. Behavior is validated by the test
 suite described in [docs/development.md](docs/development.md).

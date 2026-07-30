@@ -97,9 +97,9 @@ ChemDraw's copy places the native CDX document and a vector metafile (EMF) on th
 clipboard; the metafile itself carries a second CDX copy, and Office embeddings a
 third. The extension converts the EMF to SVG with a headless Inkscape call and stores
 the CDX base64-encoded on the pasted group in a dedicated XML namespace. Editing
-writes the CDX back to a file, opens it in ChemDraw, and watches for a save (rendered
-back via Windows' OLE machinery — the same one Word uses to draw embedded objects) or
-a copy. Details: [docs/internals.md](docs/internals.md) (file/clipboard formats) and
+writes the CDX back to a file, opens it in ChemDraw, and watches for a save (the
+picture is then re-exported by ChemDraw itself through its COM automation interface)
+or a copy. Details: [docs/internals.md](docs/internals.md) (file/clipboard formats) and
 [docs/development.md](docs/development.md) (architecture, test harness).
 
 ## Contributing

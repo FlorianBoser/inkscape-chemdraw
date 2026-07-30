@@ -13,8 +13,8 @@ The session commits - i.e. the Inkscape object is updated in place - as
 soon as one of these happens in ChemDraw:
 
   * you SAVE the document (Ctrl+S). The updated file is read back and its
-    picture is produced by ChemDraw's own OLE renderer (chemdraw_render.ps1,
-    the same machinery Word uses to draw embedded objects); or
+    picture is exported by ChemDraw itself via COM automation
+    (chemdraw_render.ps1, Documents.Open + SaveAs to EMF); or
   * you COPY the drawing (Ctrl+A, Ctrl+C). The clipboard content is used
     directly (this path needs no OLE automation and always works).
 
@@ -36,7 +36,6 @@ import inkex
 from chemdraw_common import (
     DEBUG_DIR,
     __version__,
-    cdx_bounding_box,
     cdx_slice,
     clipboard_sequence_number,
     convert_emf_to_svg,
@@ -62,21 +61,13 @@ def find_powershell():
     return shutil.which("powershell")
 
 
-def render_cdx_to_emf(cdx_path, cdx_bytes):
-    """Render a .cdx file to EMF bytes via ChemDraw's OLE server, or None.
+def render_cdx_to_emf(cdx_path):
+    """Render a .cdx file to EMF bytes via ChemDraw's COM automation, or None.
 
-    Uses chemdraw_render.ps1 (next to this script): OleCreateFromFile +
-    OleDraw into an EMF device context. The drawing extent comes from the
-    CDX BoundingBox property (1/65536 pt units).
+    Uses chemdraw_render.ps1 (next to this script): ChemDraw's automation
+    server exports the document with Documents.Open + SaveAs("*.emf"). The
+    helper never closes or quits a ChemDraw that was already running.
     """
-    bbox = cdx_bounding_box(cdx_bytes)
-    if bbox is None:
-        return None
-    width_pt = max(bbox[2] - bbox[0], 1.0)
-    height_pt = max(bbox[3] - bbox[1], 1.0)
-    width_hm = int(round(width_pt * 2540.0 / 72.0))   # pt -> 0.01 mm
-    height_hm = int(round(height_pt * 2540.0 / 72.0))
-
     ps = find_powershell()
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "chemdraw_render.ps1")
@@ -87,8 +78,7 @@ def render_cdx_to_emf(cdx_path, cdx_bytes):
     if os.path.exists(emf_path):
         os.remove(emf_path)
     cmd = [ps, "-NoProfile", "-Sta", "-ExecutionPolicy", "Bypass",
-           "-File", script, "-CdxPath", cdx_path, "-EmfPath", emf_path,
-           "-WidthHM", str(width_hm), "-HeightHM", str(height_hm)]
+           "-File", script, "-CdxPath", cdx_path, "-EmfPath", emf_path]
     try:
         proc = subprocess.run(
             cmd, capture_output=True, timeout=90,
@@ -195,7 +185,7 @@ class EditInChemDraw(inkex.EffectExtension):
                     new_cdx = cdx_slice(f.read())
                 if new_cdx is None:
                     continue
-                emf = render_cdx_to_emf(path, new_cdx)
+                emf = render_cdx_to_emf(path)
                 if emf is not None:
                     self.commit(node, emf, new_cdx)
                     return
@@ -205,10 +195,10 @@ class EditInChemDraw(inkex.EffectExtension):
                "changed.\nCommit an edit by saving (Ctrl+S) or copying "
                "(Ctrl+A, Ctrl+C) in ChemDraw while the session is open.")
         if render_failed:
-            msg += ("\n\nNote: a save WAS detected, but rendering via "
-                    "ChemDraw's OLE server failed on this machine - please "
-                    "use Ctrl+A, Ctrl+C instead and report this (see "
-                    "%s\\render_error.txt)." % DEBUG_DIR)
+            msg += ("\n\nNote: a save WAS detected, but exporting via "
+                    "ChemDraw's COM automation failed on this machine - "
+                    "please use Ctrl+A, Ctrl+C instead and report this "
+                    "(see %s\\render_error.txt)." % DEBUG_DIR)
         raise inkex.AbortExtension(msg)
 
     def commit(self, node, emf, new_cdx):

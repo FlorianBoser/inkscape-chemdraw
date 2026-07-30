@@ -32,7 +32,7 @@ import time
 
 import inkex
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 CHEMDRAW_NS = "https://github.com/inkscape-chemdraw/inkscape-chemdraw"
 CDX_CLIPBOARD_NAME = "ChemDraw Interchange Format"

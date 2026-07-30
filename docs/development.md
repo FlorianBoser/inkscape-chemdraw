@@ -20,10 +20,13 @@ external packages) → convert the EMF to SVG by invoking Inkscape itself headle
 wrap the result in a `<g>` tagged with the base64 CDX → insert at the view center, or
 replace the selected previously-pasted group (transform preserved). Edit: write the
 stored CDX to `%TEMP%\inkscape_chemdraw\edit_<id>.cdx`, open it via the `.cdx` file
-association, then poll both the file mtime (user saved → render via
-`chemdraw_render.ps1`, i.e. `OleCreateFromFile` + `OleDraw` into an EMF DC) and the
-clipboard sequence number (user copied → use the clipboard directly); on either
-commit, replace the group in place. Extensions apply document changes only on return,
+association, then poll both the file mtime (user saved → export via
+`chemdraw_render.ps1`, which drives ChemDraw's COM automation server:
+`Documents.Open` + `SaveAs("*.emf")`; verified on ProgID `ChemDraw_x64.Application`)
+and the clipboard sequence number (user copied → use the clipboard directly); on
+either commit, replace the group in place. The COM helper never closes or quits a
+ChemDraw that was already running. (The OLE-render route, `OleCreateFromFile` +
+`OleDraw`, is rejected by ChemDraw's server — do not resurrect it.) Extensions apply document changes only on return,
 which is why the edit session blocks Inkscape while ChemDraw is open.
 
 ## Headless test harness

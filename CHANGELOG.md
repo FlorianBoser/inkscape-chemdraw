@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 — 2026-07-30
+
+* Save-route renderer switched to ChemDraw's COM automation
+  (`ChemDraw_x64.Application`: `Documents.Open` + `SaveAs`), verified on
+  ChemDraw 25. The previously attempted OLE render (`OleCreateFromFile` +
+  `OleDraw`) is rejected by ChemDraw's server.
+* The renderer never closes or quits a ChemDraw instance that was already running.
+
 ## 0.3.0 — 2026-07-30
 
 First public release.

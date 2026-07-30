@@ -81,6 +81,10 @@ ChemDraw`. The drawing opens in ChemDraw while Inkscape waits (cancel in Inkscap
 abort). Commit your changes with `Ctrl+S` in ChemDraw — the Inkscape object updates in
 place. Copying instead (`Ctrl+A`, `Ctrl+C`) commits as well and works on any machine.
 
+![Round-trip editing demo](docs/demo-editing.gif)
+
+(Same clip as [MP4](docs/demo-editing.mp4).)
+
 **Update by re-pasting.** Running *Paste from ChemDraw* while a pasted object is
 selected replaces that object instead of inserting a new one.
 

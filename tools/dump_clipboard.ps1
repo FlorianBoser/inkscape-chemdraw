@@ -10,7 +10,8 @@
 #   2. Without copying anything else, run in a PowerShell window:
 #        powershell -ExecutionPolicy Bypass -File dump_clipboard.ps1
 #      (or right-click the file > "Run with PowerShell")
-#   3. Send back the clipboard_dump_<timestamp>.zip created next to this script.
+#   3. The clipboard_dump_<timestamp>.zip next to this script is the result;
+#      attach it to your bug report.
 #
 # Read-only: the clipboard is never modified.
 
@@ -193,5 +194,5 @@ $dir = Join-Path $here ("clipboard_dump_" + $stamp)
 
 Compress-Archive -Path $dir -DestinationPath ($dir + ".zip") -Force
 Write-Host ""
-Write-Host ("DONE. Please send this file back: " + $dir + ".zip")
+Write-Host ("DONE. Clipboard dump written to: " + $dir + ".zip")
 Read-Host "Press Enter to close"

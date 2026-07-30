@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2 — 2026-07-30
+
+Hardening after an independent code review:
+
+* Edit session: a temporarily locked clipboard no longer swallows a copy commit
+* Renderer: refuses to export a different document than the one being edited;
+  cleans up only ChemDraw instances whose process it spawned itself; meaningful
+  exit codes and failure reasons (`render_error.txt` on every failure path)
+* Clipboard access: fixed a `GlobalLock` leak on empty payloads
+* Corrupt or truncated CDX/EMF input degrades gracefully instead of raising
+* An unparseable direct CDX no longer suppresses the fallback sources
+* Per-process debug folders (`%TEMP%\inkscape_chemdraw\run-<id>`) so concurrent
+  Inkscape windows cannot clobber each other's working files
+* `.inx` dependency declarations make incomplete installs fail loudly at load
+
 ## 0.3.1 — 2026-07-30
 
 * Save-route renderer switched to ChemDraw's COM automation

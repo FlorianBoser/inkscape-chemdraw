@@ -9,7 +9,7 @@
 # Usage (from this folder, with torture_test.cdx present):
 #   powershell -ExecutionPolicy Bypass -File probe_chemdraw_automation.ps1
 # ChemDraw may briefly start (possibly invisibly) during the test - that is
-# expected. Send back: probe_report.txt and the probe_out folder.
+# expected. Attach probe_report.txt and the probe_out folder to your bug report.
 
 param([string]$SamplePath = ".\torture_test.cdx")
 
@@ -191,5 +191,5 @@ if ($sample) {
 }
 
 Log ""
-Log "DONE. Please send back: probe_report.txt and the probe_out folder."
+Log "DONE. Results: probe_report.txt and the probe_out folder - attach both to your bug report."
 Read-Host "Press Enter to close"

@@ -32,8 +32,10 @@ import time
 
 import inkex
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
+# Stable identifier baked into every pasted document - never change it, or
+# existing figures lose round-trip recognition. Opaque URI, not a web address.
 CHEMDRAW_NS = "https://github.com/inkscape-chemdraw/inkscape-chemdraw"
 CDX_CLIPBOARD_NAME = "ChemDraw Interchange Format"
 OLE_CLIPBOARD_NAMES = ("Embedded Object", "Native", "Embed Source")
@@ -43,7 +45,10 @@ CDX_HEADER_LEN = 22  # 8-byte magic + 14 reserved bytes
 CDX_PROP_BOUNDING_BOX = 0x0204
 EMF_UNITS_TO_PX = 96.0 / 2540.0  # EMF frame unit is 0.01 mm; SVG px are 96 dpi
 
-DEBUG_DIR = os.path.join(tempfile.gettempdir(), "inkscape_chemdraw")
+# Per-process subdirectory: concurrent Inkscape windows must not clobber
+# each other's working files. Bug reports should zip the whole parent folder.
+DEBUG_DIR = os.path.join(tempfile.gettempdir(), "inkscape_chemdraw",
+                         "run-%d" % os.getpid())
 
 
 def ns_attr(name):
@@ -91,28 +96,31 @@ def cdx_slice(data):
 
 def cdx_bounding_box(cdx):
     """Return the document (left, top, right, bottom) in points, or None."""
-    if cdx[:8] != CDX_MAGIC:
-        return None
-    pos = CDX_HEADER_LEN
-    (tag,) = struct.unpack_from("<H", cdx, pos)
-    if tag != 0x8000:  # document object
-        return None
-    pos += 2 + 4
-    while pos + 2 <= len(cdx):
+    try:
+        if cdx[:8] != CDX_MAGIC:
+            return None
+        pos = CDX_HEADER_LEN
         (tag,) = struct.unpack_from("<H", cdx, pos)
-        pos += 2
-        if tag == 0 or tag & 0x8000:
-            return None  # document has no bounding box property
-        (length,) = struct.unpack_from("<H", cdx, pos)
-        pos += 2
-        if length == 0xFFFF:
-            (length,) = struct.unpack_from("<I", cdx, pos)
-            pos += 4
-        if tag == CDX_PROP_BOUNDING_BOX and length >= 16:
-            top, left, bottom, right = struct.unpack_from("<4i", cdx, pos)
-            return (left / 65536.0, top / 65536.0,
-                    right / 65536.0, bottom / 65536.0)
-        pos += length
+        if tag != 0x8000:  # document object
+            return None
+        pos += 2 + 4
+        while pos + 2 <= len(cdx):
+            (tag,) = struct.unpack_from("<H", cdx, pos)
+            pos += 2
+            if tag == 0 or tag & 0x8000:
+                return None  # document has no bounding box property
+            (length,) = struct.unpack_from("<H", cdx, pos)
+            pos += 2
+            if length == 0xFFFF:
+                (length,) = struct.unpack_from("<I", cdx, pos)
+                pos += 4
+            if tag == CDX_PROP_BOUNDING_BOX and length >= 16:
+                top, left, bottom, right = struct.unpack_from("<4i", cdx, pos)
+                return (left / 65536.0, top / 65536.0,
+                        right / 65536.0, bottom / 65536.0)
+            pos += length
+    except struct.error:
+        pass
     return None
 
 
@@ -135,28 +143,33 @@ def _iter_emfplus_records(emf):
 
     Legacy plain GDI "CDIF" comments are yielded with type None.
     """
-    (hdr_size,) = struct.unpack_from("<I", emf, 4)
-    off = hdr_size
-    while off + 8 <= len(emf):
-        (rtype, rsize) = struct.unpack_from("<II", emf, off)
-        if rsize < 8 or off + rsize > len(emf):
-            return
-        if rtype == 70:  # EMR_COMMENT
-            (datasize,) = struct.unpack_from("<I", emf, off + 8)
-            payload = emf[off + 12: off + 12 + datasize]
-            if payload[:5] == b"CDIF\x00":
-                yield None, 0, payload
-            elif payload[:4] == b"EMF+":
-                p = 4
-                while p + 12 <= len(payload):
-                    (ptype, pflags, psize) = struct.unpack_from("<HHI", payload, p)
-                    (pdsz,) = struct.unpack_from("<I", payload, p + 8)
-                    yield (ptype, pflags,
-                           payload[p + 12: p + 12 + min(pdsz, len(payload) - p - 12)])
-                    if psize < 12:
-                        break
-                    p += psize
-        off += rsize
+    if len(emf) < 8:
+        return
+    try:
+        (hdr_size,) = struct.unpack_from("<I", emf, 4)
+        off = hdr_size
+        while off + 8 <= len(emf):
+            (rtype, rsize) = struct.unpack_from("<II", emf, off)
+            if rsize < 8 or off + rsize > len(emf):
+                return
+            if rtype == 70:  # EMR_COMMENT
+                (datasize,) = struct.unpack_from("<I", emf, off + 8)
+                payload = emf[off + 12: off + 12 + datasize]
+                if payload[:5] == b"CDIF\x00":
+                    yield None, 0, payload
+                elif payload[:4] == b"EMF+":
+                    p = 4
+                    while p + 12 <= len(payload):
+                        (ptype, pflags, psize) = struct.unpack_from("<HHI", payload, p)
+                        (pdsz,) = struct.unpack_from("<I", payload, p + 8)
+                        yield (ptype, pflags,
+                               payload[p + 12: p + 12 + min(pdsz, len(payload) - p - 12)])
+                        if psize < 12:
+                            break
+                        p += psize
+            off += rsize
+    except struct.error:
+        return
 
 
 def extract_cdif_cdx(emf):
@@ -205,15 +218,19 @@ def extract_nested_metafile_cdx(emf):
 
 
 def resolve_cdx(emf, cdx, ole):
-    """Best available CDX from the given sources, normalized; may be None."""
+    """Best available CDX from the given sources, normalized; may be None.
+
+    A direct blob that fails to parse falls through to the next source
+    instead of suppressing the fallbacks.
+    """
+    if cdx is not None:
+        cdx = cdx_slice(cdx)  # normalize: trim allocation padding
     if cdx is None and ole:
         cdx = cdx_slice(ole)
     if cdx is None and emf is not None:
         cdx = extract_cdif_cdx(emf)
     if cdx is None and emf is not None:
         cdx = extract_nested_metafile_cdx(emf)
-    if cdx is not None:
-        cdx = cdx_slice(cdx)  # normalize: trim allocation padding
     return cdx
 
 
@@ -261,8 +278,10 @@ def read_chemdraw_clipboard():
         if not handle:
             return None
         size = kernel32.GlobalSize(handle)
+        if not size:
+            return None
         ptr = kernel32.GlobalLock(handle)
-        if not (ptr and size):
+        if not ptr:
             return None
         try:
             return ctypes.string_at(ptr, size)

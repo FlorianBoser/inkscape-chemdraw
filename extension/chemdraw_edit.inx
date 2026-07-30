@@ -5,6 +5,8 @@
 <inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
     <name>Edit Selection in ChemDraw</name>
     <id>org.inkscape-chemdraw.edit</id>
+    <dependency type="file" location="inx">chemdraw_common.py</dependency>
+    <dependency type="file" location="inx">chemdraw_render.ps1</dependency>
     <effect needs-live-preview="false">
         <object-type>all</object-type>
         <effects-menu>

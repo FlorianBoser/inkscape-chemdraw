@@ -5,6 +5,7 @@
 <inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
     <name>Paste from ChemDraw</name>
     <id>org.inkscape-chemdraw.paste</id>
+    <dependency type="file" location="inx">chemdraw_common.py</dependency>
     <effect needs-live-preview="false">
         <object-type>all</object-type>
         <effects-menu>

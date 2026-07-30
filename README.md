@@ -87,7 +87,8 @@ selected replaces that object instead of inserting a new one.
 **From Word/PowerPoint.** Click a ChemDraw object in the document, `Ctrl+C`, then
 paste in Inkscape as usual.
 
-**Troubleshooting.** Every run leaves its working files in `%TEMP%\inkscape_chemdraw`.
+**Troubleshooting.** Every run leaves its working files in `%TEMP%\inkscape_chemdraw`
+(one `run-<id>` subfolder per Inkscape process).
 For bug reports, include the error text and a zip of that folder. The scripts in
 `tools/` answer machine-specific automation questions.
 

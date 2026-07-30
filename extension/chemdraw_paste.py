@@ -21,7 +21,6 @@ import sys
 import inkex
 
 from chemdraw_common import (
-    __version__,
     convert_emf_to_svg,
     find_chemdraw_group_in_selection,
     import_svg_as_group,

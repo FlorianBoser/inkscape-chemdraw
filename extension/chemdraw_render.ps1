@@ -11,9 +11,8 @@
 # (The OLE-server route, OleCreateFromFile + OleDraw, was tested and is
 # rejected by ChemDraw's server - do not resurrect it.)
 #
-# Safety rule: if ChemDraw was already running (the user's editing session),
-# this script must not close documents or quit the application - it only
-# cleans up instances it started itself.
+# Safety rule: never close documents or quit a ChemDraw the user is running -
+# only an instance whose process this script itself spawned is cleaned up.
 #
 # Usage:
 #   powershell -NoProfile -Sta -ExecutionPolicy Bypass -File chemdraw_render.ps1 `
@@ -28,13 +27,21 @@ param(
 $ErrorActionPreference = "Stop"
 $progids = @("ChemDraw_x64.Application", "ChemDraw.Application")
 
+function Fail([int]$code, [string]$msg) {
+    $host.UI.WriteErrorLine($msg)
+    exit $code
+}
+
+$app = $null
+$doc = $null
+$spawnedPid = $null
 try {
     $cdx = (Resolve-Path $CdxPath).Path
     if (Test-Path $EmfPath) { Remove-Item $EmfPath -Force }
 
-    $preExisting = @(Get-Process -Name "ChemDraw*" -ErrorAction SilentlyContinue).Count -gt 0
+    $before = @(Get-Process -Name "ChemDraw*" -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.Id })
 
-    $app = $null
     foreach ($progid in $progids) {
         try {
             $app = [System.Runtime.InteropServices.Marshal]::GetActiveObject($progid)
@@ -43,44 +50,54 @@ try {
     }
     if (-not $app) {
         foreach ($progid in $progids) {
-            try {
-                $app = New-Object -ComObject $progid
-                break
-            } catch {}
+            try { $app = New-Object -ComObject $progid; break } catch {}
+        }
+        if ($app) {
+            $after = @(Get-Process -Name "ChemDraw*" -ErrorAction SilentlyContinue |
+                       ForEach-Object { $_.Id })
+            $spawnedPid = @($after | Where-Object { $before -notcontains $_ }) |
+                          Select-Object -First 1
         }
     }
-    if (-not $app) {
-        Write-Error "No ChemDraw COM automation server available"
-        exit 3
-    }
+    if (-not $app) { Fail 3 "No ChemDraw COM automation server available" }
 
-    $doc = $null
+    $fromFallback = $false
     try { $doc = $app.Documents.Open($cdx) }
     catch {
         # The document may already be open in the user's session.
-        try { $doc = $app.ActiveDocument } catch {}
+        try { $doc = $app.ActiveDocument; $fromFallback = $true } catch {}
     }
-    if (-not $doc) {
-        Write-Error "Could not open $cdx via ChemDraw automation"
-        exit 4
+    if (-not $doc) { Fail 4 "Could not open '$cdx' via ChemDraw automation" }
+
+    if ($fromFallback) {
+        # Never export a different document than the one being edited.
+        $docName = $null
+        try { $docName = [string]$doc.FullName } catch {
+            try { $docName = [string]$doc.name } catch {}
+        }
+        $wanted = [System.IO.Path]::GetFileName($cdx).ToLowerInvariant()
+        if (-not $docName -or
+            ([System.IO.Path]::GetFileName($docName).ToLowerInvariant() -ne $wanted)) {
+            Fail 5 "Active ChemDraw document ('$docName') is not '$wanted' - refusing to export"
+        }
     }
 
     $doc.SaveAs($EmfPath)
-
-    if (-not $preExisting) {
+}
+catch {
+    Fail 1 ("Render failed: " + $_.Exception.Message)
+}
+finally {
+    if ($app -and $spawnedPid) {
         try { $doc.Close() } catch {}
         try { $app.Quit() } catch {}
     }
-    try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app) } catch {}
+    if ($doc) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) } catch {} }
+    if ($app) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app) } catch {} }
+}
 
-    if ((Test-Path $EmfPath) -and ((Get-Item $EmfPath).Length -gt 0)) {
-        Write-Host "OK: $EmfPath ($((Get-Item $EmfPath).Length) bytes)"
-        exit 0
-    }
-    Write-Error "SaveAs produced no output file"
-    exit 2
+if ((Test-Path $EmfPath) -and ((Get-Item $EmfPath).Length -gt 0)) {
+    Write-Host "OK: $EmfPath ($((Get-Item $EmfPath).Length) bytes)"
+    exit 0
 }
-catch {
-    Write-Error ("Render failed: " + $_.Exception.Message)
-    exit 1
-}
+Fail 2 "SaveAs produced no output file"

@@ -10,14 +10,14 @@ Purpose: reverse-engineering what ChemDraw puts on the clipboard so we can
 build an Inkscape paste extension. The script is READ-ONLY: it never changes
 the clipboard.
 
-Usage (on the Windows laptop):
+Usage (on a Windows machine with ChemDraw):
   1. In ChemDraw: select your drawing and press Ctrl+C.
   2. WITHOUT copying anything else in between, run this script:
          py dump_clipboard.py
      or, if no Python is installed but Inkscape is:
          "C:\Program Files\Inkscape\bin\python.exe" dump_clipboard.py
   3. It creates  clipboard_dump_<timestamp>\  and  clipboard_dump_<timestamp>.zip
-     next to this script. Send the .zip back for analysis.
+     next to this script. Attach the .zip to your bug report.
 
 Only the Python standard library (ctypes) is used - no installs needed.
 """
@@ -228,7 +228,7 @@ def main():
     zip_path = shutil.make_archive(outdir, "zip",
                                    root_dir=here, base_dir=os.path.basename(outdir))
     print("")
-    print("DONE. Please send this file back:")
+    print("DONE. Clipboard dump written to:")
     print("  " + zip_path)
 
 

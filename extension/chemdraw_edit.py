@@ -16,7 +16,11 @@ soon as one of these happens in ChemDraw:
     picture is exported by ChemDraw itself via COM automation
     (chemdraw_render.ps1, Documents.Open + SaveAs to EMF); or
   * you COPY the drawing (Ctrl+A, Ctrl+C). The clipboard content is used
-    directly (this path needs no OLE automation and always works).
+    directly (this path needs no automation and always works).
+
+Note that ANY copy of ChemDraw content made while the session is open
+commits it - also one made in another application - so keep the session
+focused on the drawing being edited.
 
 While the session is open, Inkscape is busy (like Word while an embedded
 object is being edited); use Inkscape's cancel button to abort without
@@ -28,14 +32,12 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 import inkex
 
 from chemdraw_common import (
     DEBUG_DIR,
-    __version__,
     cdx_slice,
     clipboard_sequence_number,
     convert_emf_to_svg,
@@ -61,6 +63,17 @@ def find_powershell():
     return shutil.which("powershell")
 
 
+def _render_fail(reason):
+    """Record why the save-route render failed (for the timeout message)."""
+    try:
+        os.makedirs(DEBUG_DIR, exist_ok=True)
+        with open(os.path.join(DEBUG_DIR, "render_error.txt"), "wb") as f:
+            f.write(reason if isinstance(reason, bytes) else reason.encode())
+    except OSError:
+        pass
+    return None
+
+
 def render_cdx_to_emf(cdx_path):
     """Render a .cdx file to EMF bytes via ChemDraw's COM automation, or None.
 
@@ -71,8 +84,10 @@ def render_cdx_to_emf(cdx_path):
     ps = find_powershell()
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "chemdraw_render.ps1")
-    if not (ps and os.path.isfile(script)):
-        return None
+    if not ps:
+        return _render_fail("powershell.exe not found")
+    if not os.path.isfile(script):
+        return _render_fail("chemdraw_render.ps1 not found next to the extension")
 
     emf_path = os.path.join(DEBUG_DIR, "rendered.emf")
     if os.path.exists(emf_path):
@@ -83,15 +98,18 @@ def render_cdx_to_emf(cdx_path):
         proc = subprocess.run(
             cmd, capture_output=True, timeout=90,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (subprocess.TimeoutExpired, OSError):
-        return None
+    except subprocess.TimeoutExpired:
+        return _render_fail("chemdraw_render.ps1 timed out after 90 s")
+    except OSError as exc:
+        return _render_fail("could not run PowerShell: %s" % exc)
     if not os.path.isfile(emf_path) or os.path.getsize(emf_path) == 0:
-        with open(os.path.join(DEBUG_DIR, "render_error.txt"), "wb") as f:
-            f.write(proc.stdout + b"\n" + proc.stderr)
-        return None
+        return _render_fail(b"chemdraw_render.ps1 produced no output\n"
+                            + proc.stdout + b"\n" + proc.stderr)
     with open(emf_path, "rb") as f:
         emf = f.read()
-    return emf if parse_emf_frame(emf) else None
+    if parse_emf_frame(emf) is None:
+        return _render_fail("rendered.emf is not a valid EMF")
+    return emf
 
 
 class EditInChemDraw(inkex.EffectExtension):
@@ -162,11 +180,11 @@ class EditInChemDraw(inkex.EffectExtension):
             # Commit gesture 1: the user copied in ChemDraw (Ctrl+A, Ctrl+C).
             seq = clipboard_sequence_number()
             if seq != seq0:
-                seq0 = seq
                 try:
                     emf, ccdx, ole = read_chemdraw_clipboard()
                 except inkex.AbortExtension:
-                    continue  # clipboard temporarily locked; retry next poll
+                    continue  # clipboard locked; seq0 unchanged -> retry next poll
+                seq0 = seq
                 if emf is not None:
                     new_cdx = resolve_cdx(emf, ccdx, ole)
                     if new_cdx is not None:

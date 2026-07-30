@@ -27,6 +27,10 @@ round-trip editing included.</b></em>
 
 ---
 
+![Pasting a ChemDraw drawing into Inkscape](docs/demo-pasting.gif)
+
+(Same clip as [MP4](docs/demo-pasting.mp4); round-trip editing demo further below.)
+
 ## Description
 
 Chemists draw structures and reactions in ChemDraw, but publication figures are often

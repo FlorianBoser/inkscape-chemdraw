@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.zip
+clipboard_dump_*/
+probe_out/
+probe_report.txt

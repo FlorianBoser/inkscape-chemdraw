@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later
+     Copyright (C) 2026 Florian Boser
+     Part of inkscape-chemdraw: https://github.com/FlorianBoser/inkscape-chemdraw -->
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+    <name>Paste from ChemDraw</name>
+    <id>org.inkscape-chemdraw.paste</id>
+    <effect needs-live-preview="false">
+        <object-type>all</object-type>
+        <effects-menu>
+            <submenu name="ChemDraw"/>
+        </effects-menu>
+    </effect>
+    <script>
+        <command location="inx" interpreter="python">chemdraw_paste.py</command>
+    </script>
+</inkscape-extension>

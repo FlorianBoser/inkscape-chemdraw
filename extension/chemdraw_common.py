@@ -7,13 +7,17 @@
 #
 """Shared code for the inkscape-chemdraw extensions.
 
-Format knowledge (verified against ChemDraw 25.0.2.14, July 2026):
+Format knowledge (verified against ChemDraw 25.0.2.14, July 2026, and
+ChemDraw 26.1.0.6327, December 2026):
   * clipboard format "ChemDraw Interchange Format" = raw binary CDX
     (magic "VjCD0100", 22-byte header, then a tagged object/property stream)
   * CF_ENHMETAFILE = dual GDI/EMF+ metafile; the classic GDI part is a
     complete vector drawing which Inkscape's internal EMF importer renders;
     the EMF+ stream additionally embeds the same CDX in EmfPlusComment
     (0x4003) records as "CDIF\\0"-prefixed chunks
+  * the EMF's device units are logical pixels at the Windows display-scaling
+    resolution (EMF+ header LogicalDpiX, e.g. 144 at 150 %), not at the
+    screen's physical resolution in the EMF header, see emf_import_scale
   * OLE "Embedded Object"/"Native"/"Embed Source" = OLE compound file with
     the CDX in its CONTENTS stream (present when a ChemDraw object is
     copied out of Word/PowerPoint)
@@ -32,7 +36,7 @@ import time
 
 import inkex
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
 
 # Stable identifier baked into every pasted document - never change it, or
 # existing figures lose round-trip recognition. Opaque URI, not a web address.
@@ -44,6 +48,7 @@ CDX_MAGIC = b"VjCD0100"
 CDX_HEADER_LEN = 22  # 8-byte magic + 14 reserved bytes
 CDX_PROP_BOUNDING_BOX = 0x0204
 EMF_UNITS_TO_PX = 96.0 / 2540.0  # EMF frame unit is 0.01 mm; SVG px are 96 dpi
+EMFPLUS_HEADER = 0x4001
 
 # Per-process subdirectory: concurrent Inkscape windows must not clobber
 # each other's working files. Bug reports should zip the whole parent folder.
@@ -170,6 +175,31 @@ def _iter_emfplus_records(emf):
             off += rsize
     except struct.error:
         return
+
+
+def emf_import_scale(emf):
+    """Factor from Inkscape's EMF import to the drawing's true size, or None.
+
+    Inkscape's importer converts device pixels at the physical resolution of
+    the reference screen, (szlDevice.cx + cy) / (szlMillimeters.cx + cy)
+    (src/extension/internal/emf-inout.cpp). ChemDraw draws in logical pixels
+    at the Windows display-scaling resolution, which the EMF+ header records
+    as LogicalDpiX. Measured 2026-12-06 on a 2560 x 1600 px, 345 x 215 mm
+    screen at 150 % scaling: 188.7 dpi vs 144 dpi, so the import is 1/1.310
+    of the true size. On a 96-dpi screen at 100 % the factor is about 1.
+    Returns None for a metafile without EMF+ header.
+    """
+    if parse_emf_frame(emf) is None:
+        return None
+    dev_cx, dev_cy, mm_cx, mm_cy = struct.unpack_from("<4i", emf, 72)
+    if dev_cx + dev_cy <= 0 or mm_cx + mm_cy <= 0:
+        return None
+    importer_dpi = 25.4 * (dev_cx + dev_cy) / (mm_cx + mm_cy)
+    for ptype, _flags, data in _iter_emfplus_records(emf):
+        if ptype == EMFPLUS_HEADER and len(data) >= 12:
+            (logical_dpi,) = struct.unpack_from("<I", data, 8)
+            return importer_dpi / logical_dpi if logical_dpi else None
+    return None
 
 
 def extract_cdif_cdx(emf):
@@ -384,8 +414,24 @@ def convert_emf_to_svg(emf_bytes, cdx_bytes=None):
 # Document manipulation (all take the running extension as `ext`)
 # ---------------------------------------------------------------------------
 
-def import_svg_as_group(ext, svg_path, cdx_bytes):
-    """Load a converted SVG and wrap its content in a tagged, detached group."""
+def import_scale_or_warn(emf):
+    """emf_import_scale(emf), or 1.0 with a visible warning if unknown."""
+    scale = emf_import_scale(emf)
+    if scale is None:
+        inkex.errormsg(
+            "The ChemDraw picture does not state its display resolution, so "
+            "it was inserted at the size the metafile declares. Please check "
+            "the size, it may be off on screens with display scaling.")
+        return 1.0
+    return scale
+
+
+def import_svg_as_group(ext, svg_path, cdx_bytes, import_scale):
+    """Load a converted SVG and wrap its content in a tagged, detached group.
+
+    `import_scale` (see emf_import_scale) is stored on the group: it is the
+    factor from the group's content coordinates to true size.
+    """
     with open(svg_path, "rb") as stream:
         tree = inkex.load_svg(stream)
     root = tree.getroot()
@@ -410,6 +456,7 @@ def import_svg_as_group(ext, svg_path, cdx_bytes):
     inkex.NSS.setdefault("chemdraw", CHEMDRAW_NS)
 
     group.set(ns_attr("version"), __version__)
+    group.set(ns_attr("import-scale"), "%.6f" % import_scale)
     if cdx_bytes:
         group.set(ns_attr("cdx"), base64.b64encode(cdx_bytes).decode("ascii"))
     return group
@@ -438,9 +485,21 @@ def find_chemdraw_group_in_selection(ext):
 
 
 def replace_group(old, group):
-    """Swap `old` for `group` in place, keeping transform, label and id."""
-    if old.get("transform"):
-        group.set("transform", old.get("transform"))
+    """Swap `old` for `group` in place, keeping displayed scale, label and id.
+
+    The old transform is kept and corrected by the ratio of the two import
+    scales, so the drawing keeps its size on the page even if the new EMF
+    came from a screen with other display scaling. Groups from 0.3.x carry
+    no import scale; they are assumed to come from this screen and keep
+    their current size.
+    """
+    new_scale = float(group.get(ns_attr("import-scale")) or 1.0)
+    old_scale = float(old.get(ns_attr("import-scale")) or new_scale)
+    transform = inkex.Transform(old.get("transform"))
+    if abs(new_scale / old_scale - 1.0) > 1e-9:
+        transform.add_scale(new_scale / old_scale)
+    if transform:
+        group.set("transform", str(transform))
     if old.get("inkscape:label"):
         group.set("inkscape:label", old.get("inkscape:label"))
     old_id = old.get("id")
@@ -473,15 +532,16 @@ def view_center(ext):
         return 0.0, 0.0
 
 
-def place_at_view_center(ext, group, emf):
-    """Position a freshly imported group, mapping px to document units.
+def place_at_view_center(ext, group, emf, import_scale):
+    """Position a freshly imported group at true size, in document units.
 
-    Inkscape's EMF importer emits coordinates in 96-dpi px at true physical
-    size; the EMF frame tells where the content sits in that space.
+    Inkscape's EMF importer shifts the content to the origin and emits 96-dpi
+    px that are `1 / import_scale` of the true size; the EMF frame size gives
+    the content's extent in that space.
     """
-    scale = 1.0
+    scale = import_scale
     try:
-        scale = float(ext.svg.unittouu("1px"))
+        scale *= float(ext.svg.unittouu("1px"))
     except Exception:
         pass
 
@@ -489,8 +549,8 @@ def place_at_view_center(ext, group, emf):
     frame = parse_emf_frame(emf)
     t = inkex.Transform()
     if frame:
-        ccx = (frame[0] + frame[2]) / 2.0 * EMF_UNITS_TO_PX
-        ccy = (frame[1] + frame[3]) / 2.0 * EMF_UNITS_TO_PX
+        ccx = (frame[2] - frame[0]) / 2.0 * EMF_UNITS_TO_PX
+        ccy = (frame[3] - frame[1]) / 2.0 * EMF_UNITS_TO_PX
         t.add_translate(cx - scale * ccx, cy - scale * ccy)
     else:
         t.add_translate(cx, cy)

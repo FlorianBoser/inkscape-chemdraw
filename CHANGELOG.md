@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.3 — 2026-12-06
+
+* Pasted drawings now have their true size. Before, they came in at the ratio of
+  the screen's display-scaling resolution to its physical resolution, for example
+  76 % on a high-resolution laptop screen at 150 % scaling. The correction is read
+  from the metafile for every paste and stored as `chemdraw:import-scale`
+* Pasted drawings now land at the center of the view. Before, they were offset by
+  the selection's position on the ChemDraw page, sometimes off the page
+* Editing keeps the drawing's size on the page, also when ChemDraw runs on a screen
+  with other display scaling than at paste time
+* Drawings pasted with 0.3.2 or earlier keep their size when edited. To bring one
+  to true size, delete it and paste it again
+
 ## 0.3.2 — 2026-07-30
 
 Hardening after an independent code review:

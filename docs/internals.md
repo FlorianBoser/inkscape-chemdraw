@@ -68,15 +68,37 @@ change it, existing documents carry it):
 |---|---|
 | `chemdraw:cdx` | base64 of the native CDX document |
 | `chemdraw:version` | extension version that created the group |
+| `chemdraw:import-scale` | factor from the group's content coordinates to true size (see Geometry), since 0.3.3 |
 
 `Edit Selection in ChemDraw` finds the group by walking up from the selection to the
 first element with `chemdraw:version`.
 
 ## Geometry
 
-Inkscape's EMF importer outputs coordinates in 96-dpi CSS px at true physical size
-(no `viewBox`). The EMF header frame (0.01 mm units) locates the content in that
-space. On insertion the group gets `translate(view_center - scale * frame_center)`
-combined with `scale(unittouu("1px"))`, which maps px into the target document's user
-units (identity for default Inkscape documents, 25.4/96 for mm-based ones). On
-in-place replacement the previous group's transform is copied verbatim instead.
+Inkscape's EMF importer outputs 96-dpi CSS px (no `viewBox`) and shifts the content
+so that it starts at the origin. It converts the EMF's device pixels at the
+*physical* resolution of the reference screen stored in the EMF header,
+`25.4 * (szlDevice.cx + szlDevice.cy) / (szlMillimeters.cx + szlMillimeters.cy)` dpi
+(`src/extension/internal/emf-inout.cpp`). ChemDraw, however, draws in *logical*
+pixels at the Windows display-scaling resolution, which the EMF+ header records as
+`LogicalDpiX` (96 at 100 %, 144 at 150 %). The imported drawing is therefore
+`logical / physical` of its true size. The correction is the import scale
+`physical dpi / LogicalDpiX` (`emf_import_scale`).
+
+Measured on a 2560 × 1600 px, 345 × 215 mm laptop screen at 150 % scaling
+(ChemDraw 25 and 26): 188.69 / 144 = 1.3103, the same factor Word applies to the
+ChemDraw object. The factor depends on the screen configuration of the machine
+that copied the drawing, so it is computed for every paste and never hard-coded.
+Versions up to 0.3.2 ignored it and pasted at 76 % of the true size on that screen.
+
+On insertion the group gets `translate(view_center - scale * content_center)`
+combined with `scale(scale)`, where `scale = import_scale * unittouu("1px")` maps
+importer px to true size in the target document's user units (`unittouu("1px")` is 1
+for default Inkscape documents, 25.4/96 for mm-based ones). `content_center` is half
+the EMF frame size, as the importer places the content at the origin. A metafile
+without EMF+ header is inserted uncorrected, with a warning.
+
+On in-place replacement the previous group's transform is kept and multiplied by
+`new import scale / old import scale`, so the drawing keeps its size on the page even
+when the edit happens on a screen with other display scaling. Groups pasted by 0.3.2
+or earlier carry no import scale and keep their current (uncorrected) size.

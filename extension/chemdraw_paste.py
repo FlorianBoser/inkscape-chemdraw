@@ -23,6 +23,7 @@ import inkex
 from chemdraw_common import (
     convert_emf_to_svg,
     find_chemdraw_group_in_selection,
+    import_scale_or_warn,
     import_svg_as_group,
     place_at_view_center,
     randomize_ids,
@@ -42,14 +43,15 @@ class PasteFromChemDraw(inkex.EffectExtension):
 
     def effect(self):
         emf, cdx = self.acquire_content()
+        scale = import_scale_or_warn(emf)
         svg_path = convert_emf_to_svg(emf, cdx)
-        group = import_svg_as_group(self, svg_path, cdx)
+        group = import_svg_as_group(self, svg_path, cdx, scale)
 
         old = find_chemdraw_group_in_selection(self)
         if old is not None:
             replace_group(old, group)
         else:
-            place_at_view_center(self, group, emf)
+            place_at_view_center(self, group, emf, scale)
             self.svg.get_current_layer().append(group)
             randomize_ids(group)
 

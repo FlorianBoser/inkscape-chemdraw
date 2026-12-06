@@ -42,6 +42,7 @@ from chemdraw_common import (
     clipboard_sequence_number,
     convert_emf_to_svg,
     find_chemdraw_group_in_selection,
+    import_scale_or_warn,
     import_svg_as_group,
     ns_attr,
     parse_emf_frame,
@@ -221,7 +222,8 @@ class EditInChemDraw(inkex.EffectExtension):
 
     def commit(self, node, emf, new_cdx):
         svg_path = convert_emf_to_svg(emf, new_cdx)
-        group = import_svg_as_group(self, svg_path, new_cdx)
+        group = import_svg_as_group(self, svg_path, new_cdx,
+                                    import_scale_or_warn(emf))
         replace_group(node, group)
 
 

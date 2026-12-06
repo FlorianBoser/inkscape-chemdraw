@@ -59,6 +59,7 @@ and scale in the figure are preserved.
 | Component             | Version                 | Status                   |
 |-----------------------|-------------------------|--------------------------|
 | ChemDraw Professional | 25.0.2.14 on Windows 11 | verified incl. edit-on-save |
+| ChemDraw Professional | 26.1.0.6327 on Windows 11 | paste verified (0.3.3) |
 | Inkscape              | 1.4.4 (Windows)         | verified manually        |
 | Inkscape              | 1.4.2 (Linux, headless) | verified, automated tests|
 

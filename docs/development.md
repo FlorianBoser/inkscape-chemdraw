@@ -7,7 +7,7 @@ extension/   the installable extension (copy contents to %APPDATA%\inkscape\exte
   chemdraw_common.py    shared: CDX/EMF parsing, clipboard, conversion, placement
   chemdraw_paste.py/.inx    Extensions > ChemDraw > Paste from ChemDraw
   chemdraw_edit.py/.inx     Extensions > ChemDraw > Edit Selection in ChemDraw
-  chemdraw_render.ps1   renders a .cdx to EMF via ChemDraw's OLE server (save route)
+  chemdraw_render.ps1   renders a .cdx to EMF via ChemDraw's COM automation (save route)
 docs/        format internals and this file
 tools/       diagnostics (clipboard dump, automation probe)
 tests/       headless test documents and instructions
@@ -57,6 +57,6 @@ are not part of the repository; capture your own with `tools/dump_clipboard.py`
 
 ## Release packaging
 
-A release zip is simply the seven files of `extension/` (including `README.md` if
-desired) in one folder. Version lives in `chemdraw_common.py` (`__version__`) and is
-stamped on every pasted group (`chemdraw:version`).
+A release zip is simply the six files of `extension/` in one folder. Version lives in
+`chemdraw_common.py` (`__version__`) and is stamped on every pasted group
+(`chemdraw:version`).
